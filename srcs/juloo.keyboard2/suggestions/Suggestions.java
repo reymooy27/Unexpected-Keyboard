@@ -1,12 +1,16 @@
 package juloo.keyboard2.suggestions;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import juloo.cdict.Cdict;
 import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.Config;
 import juloo.keyboard2.ComposeKey;
 import juloo.keyboard2.ComposeKeyData;
+import juloo.keyboard2.GlideTyping;
 
 /** Keep track of the word being typed and provide suggestions for
     [CandidatesView]. */
@@ -81,6 +85,44 @@ public final class Suggestions
     emoji_suggestion = query_emoji(word); // word with substitutions applied
     count = i;
     return i;
+  }
+
+  Cdict _glide_dict = null;
+  List<GlideTyping.Word> _glide_words = Collections.emptyList();
+  static final int GLIDE_WORD_COUNT = 25000;
+  static final String[] NO_WORDS = new String[0];
+
+  public String[] glide_candidates(GlideTyping glide,
+      Map<String, float[]> centers, float keyWidth)
+  {
+    if (_config.current_dictionary == null)
+      return NO_WORDS;
+    return glide.decode(glide_words(), centers, keyWidth, MAX_COUNT);
+  }
+
+  public void set_glide_suggestions(String[] words)
+  {
+    clear();
+    count = Math.min(words.length, MAX_COUNT);
+    for (int i = 0; i < count; i++)
+      suggestions[i] = words[i];
+    _callback.set_suggestions(this);
+  }
+
+  List<GlideTyping.Word> glide_words()
+  {
+    Cdict dict = _config.current_dictionary;
+    if (dict == null)
+      return Collections.emptyList();
+    if (dict == _glide_dict)
+      return _glide_words;
+    int[] indexes = dict.suffixes(dict.find(""), GLIDE_WORD_COUNT);
+    List<GlideTyping.Word> words = new ArrayList<GlideTyping.Word>(indexes.length);
+    for (int index : indexes)
+      words.add(new GlideTyping.Word(dict.word(index), dict.freq(index)));
+    _glide_dict = dict;
+    _glide_words = words;
+    return words;
   }
 
   static void capitalize_results(String[] s, int count)

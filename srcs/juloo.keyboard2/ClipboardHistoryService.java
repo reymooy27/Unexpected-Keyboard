@@ -3,11 +3,15 @@ package juloo.keyboard2;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build.VERSION;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public final class ClipboardHistoryService
 {
@@ -50,20 +54,68 @@ public final class ClipboardHistoryService
   /** The maximum size limits the amount of user data stored in memory but also
       gives a sense to the user that the history is not persisted and can be
       forgotten as soon as the app stops. */
-  public static final int MAX_HISTORY_SIZE = 6;
+  public static final int MAX_HISTORY_SIZE = 20;
 
   static ClipboardHistoryService _service = null;
   static ClipboardPasteCallback _paste_callback = null;
 
+  static final String PERSIST_FILE_NAME = "clipboard_history";
+  static final String PERSIST_PREF = "history";
+
   ClipboardManager _cm;
   List<HistoryEntry> _history;
   OnClipboardHistoryChange _listener = null;
+  SharedPreferences _store;
 
   ClipboardHistoryService(Context ctx)
   {
     _history = new ArrayList<HistoryEntry>();
+    _store = null;
+    // Storage may be unavailable in direct-boot mode.
+    try
+    {
+      _store = ctx.getSharedPreferences(PERSIST_FILE_NAME, Context.MODE_PRIVATE);
+      load_persisted_history();
+    }
+    catch (Exception _e) {}
     _cm = (ClipboardManager)ctx.getSystemService(Context.CLIPBOARD_SERVICE);
     _cm.addPrimaryClipChangedListener(this.new SystemListener());
+  }
+
+  void load_persisted_history()
+  {
+    String arr_s = _store.getString(PERSIST_PREF, null);
+    if (arr_s == null)
+      return;
+    try
+    {
+      JSONArray arr = new JSONArray(arr_s);
+      for (int i = 0; i < arr.length(); i++)
+      {
+        JSONObject o = arr.getJSONObject(i);
+        _history.add(new HistoryEntry(o.getString("c"), o.getLong("e")));
+      }
+    }
+    catch (JSONException _e) {}
+  }
+
+  void persist_history()
+  {
+    if (_store == null)
+      return;
+    JSONArray arr = new JSONArray();
+    try
+    {
+      for (HistoryEntry ent : _history)
+      {
+        JSONObject o = new JSONObject();
+        o.put("c", ent.content);
+        o.put("e", ent.expiry_timestamp);
+        arr.put(o);
+      }
+    }
+    catch (JSONException _e) {}
+    _store.edit().putString(PERSIST_PREF, arr.toString()).apply();
   }
 
   public synchronized List<String> clear_expired_and_get_history()
@@ -71,14 +123,20 @@ public final class ClipboardHistoryService
     long now_ms = System.currentTimeMillis();
     List<String> dst = new ArrayList<String>();
     Iterator<HistoryEntry> it = _history.iterator();
+    boolean changed = false;
     while (it.hasNext())
     {
       HistoryEntry ent = it.next();
       if (ent.expiry_timestamp <= now_ms)
+      {
         it.remove();
+        changed = true;
+      }
       else
         dst.add(ent.content);
     }
+    if (changed)
+      persist_history();
     return dst;
   }
 
@@ -103,6 +161,7 @@ public final class ClipboardHistoryService
       else
         _cm.setText("");
     }
+    persist_history();
     if (_listener != null)
       _listener.on_clipboard_history_change();
   }
@@ -119,6 +178,7 @@ public final class ClipboardHistoryService
     if (size >= MAX_HISTORY_SIZE)
       _history.remove(size - 1);
     _history.add(0,new HistoryEntry(clip));
+    persist_history();
     if (_listener != null)
       _listener.on_clipboard_history_change();
   }
@@ -126,6 +186,7 @@ public final class ClipboardHistoryService
   public synchronized void clear_history()
   {
     _history.clear();
+    persist_history();
     if (_listener != null)
       _listener.on_clipboard_history_change();
   }
@@ -185,6 +246,12 @@ public final class ClipboardHistoryService
         } else {
             expiry_timestamp = Long.MAX_VALUE;
         }
+    }
+
+    public HistoryEntry(String c, long expiry)
+    {
+      content = c;
+      expiry_timestamp = expiry;
     }
   }
 

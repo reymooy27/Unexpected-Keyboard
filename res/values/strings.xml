@@ -41,6 +41,8 @@
     <string name="pref_suggestions_add_space_title">Automatically add a space</string>
     <string name="pref_suggestions_add_space_summary">Add a space character after the selected word</string>
     <string name="pref_category_typing">Typing</string>
+    <string name="pref_glide_typing_title">Glide typing</string>
+    <string name="pref_glide_typing_summary">Type words by sliding across letters. Swipes that leave a letter key are treated as glide typing while this is on.</string>
     <string name="pref_swipe_dist_title">Swiping distance</string>
     <string name="pref_swipe_dist_summary">Distance of characters in the corners of the keys (%s)</string>
     <string name="pref_long_timeout_title">Long press timeout</string>
@@ -159,7 +161,7 @@
     <string name="pref_clipboard_history_duration_1">At most 1 minute</string>
     <string name="pref_clipboard_history_duration_5">At most 5 minutes</string>
     <string name="pref_clipboard_history_duration_30">At most 30 minutes</string>
-    <string name="pref_clipboard_history_duration_stop">Until the app stops</string>
+    <string name="pref_clipboard_history_duration_stop">Never expire</string>
     <string name="pref_dialog_edit_text">Custom definition</string>
     <string name="dictionaries_installed">Installed dictionaries:</string>
     <string name="dictionaries_available">The keyboard has no Internet access, so you\'ll have to download it using your web browser. Follow these two steps:\n\n1. Tap a language below to download it to your device.\n2. Tap the button above to import it.\n\nAvailable dictionaries:</string>

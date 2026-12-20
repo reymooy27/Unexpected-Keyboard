@@ -52,6 +52,8 @@ def preferences():
     ]),
 
     Category("pref_category_typing", [
+      Bool("glide_typing", False, title="pref_glide_typing_title",
+           summary="@string/pref_glide_typing_summary"),
       One_of("swipe_dist", [
         ("5", "pref_swipe_dist_e_very_short"),
         ("7.5", "pref_swipe_dist_e_short"),

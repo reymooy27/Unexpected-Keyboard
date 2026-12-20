@@ -9,6 +9,7 @@ import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import java.util.Iterator;
+import java.util.Map;
 import juloo.keyboard2.suggestions.Suggestions;
 
 public final class KeyEventHandler
@@ -34,6 +35,7 @@ public final class KeyEventHandler
   /** Remember the action that was handled. This is used by autocorrect. */
   LastAction _last_action = null;
   LastAction _next_last_action = null;
+  String _glide_entered = null;
 
   public KeyEventHandler(Config conf, IReceiver recv, Suggestions sg)
   {
@@ -73,6 +75,7 @@ public final class KeyEventHandler
   {
     if (key == null)
       return;
+    _glide_entered = null;
     // Stop auto capitalisation when pressing some keys
     switch (key.getKind())
     {
@@ -138,14 +141,44 @@ public final class KeyEventHandler
 
   public void suggestion_entered(String text, boolean add_space_after)
   {
-    if (add_space_after)
-      text = text + " ";
+    String new_text = add_space_after ? text + " " : text;
+    if (_glide_entered != null && _typedword.get().isEmpty()
+        && _typedword.cursor_relative() == 0)
+    {
+      replace_surrounding_text(_glide_entered.length(), 0, new_text);
+      _glide_entered = new_text;
+      last_replaced_word = null;
+      last_replacement_word_len = new_text.length();
+      _next_last_action = LastAction.SUGGESTION_ENTERED;
+      return;
+    }
     String old = _typedword.get();
     int cur_rel = _typedword.cursor_relative();
-    replace_surrounding_text(old.length() + cur_rel, -cur_rel, text);
+    replace_surrounding_text(old.length() + cur_rel, -cur_rel, new_text);
     last_replaced_word = old;
-    last_replacement_word_len = text.length();
+    last_replacement_word_len = new_text.length();
     _next_last_action = LastAction.SUGGESTION_ENTERED;
+  }
+
+  @Override
+  public boolean glide_typed(GlideTyping glide, Map<String, float[]> centers,
+      float keyWidth, Pointers.Modifiers mods)
+  {
+    String[] words = _suggestions.glide_candidates(glide, centers, keyWidth);
+    if (words.length == 0)
+      return false;
+    if (mods.has(KeyValue.Modifier.SHIFT))
+    {
+      for (int i = 0; i < words.length; i++)
+        words[i] = words[i].substring(0, 1).toUpperCase() + words[i].substring(1);
+    }
+    String inserted = _config.suggestions_add_space ? words[0] + " " : words[0];
+    send_text(inserted);
+    _suggestions.set_glide_suggestions(words);
+    _glide_entered = _config.suggestions_add_space ? inserted : null;
+    _last_action = LastAction.OTHER;
+    _next_last_action = LastAction.OTHER;
+    return true;
   }
 
   @Override
@@ -555,6 +588,7 @@ public final class KeyEventHandler
   void handle_space_bar()
   {
     if (_config.space_bar_auto_complete && _suggestions.count > 0
+        && _typedword.get().length() > 0
         && !_typedword.is_selection_not_empty()
         && _typedword.cursor_relative() == 0
         && _last_action == LastAction.OTHER)

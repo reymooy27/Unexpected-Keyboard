@@ -147,6 +147,14 @@ public final class Pointers implements Handler.Callback
       return;
     }
     stopLongPress(ptr);
+    if (ptr.glide != null && ptr.glide.active()
+        && _handler.onGlide(ptr.glide, ptr.modifiers))
+    {
+      clearLatched();
+      removePtr(ptr);
+      _handler.onPointerFlagsChanged(false);
+      return;
+    }
     KeyValue ptr_value = ptr.value;
     if (ptr.gesture != null && ptr.gesture.is_in_progress())
     {
@@ -210,6 +218,15 @@ public final class Pointers implements Handler.Callback
     Modifiers mods = getModifiers(isOtherPointerDown());
     KeyValue value = _handler.modifyKey(key.keys[0], mods);
     Pointer ptr = make_pointer(pointerId, key, value, x, y, mods);
+    if (_config.glide_typing && _config.suggestions
+        && !_config.split_layout
+        && _config.current_dictionary != null
+        && _config.editor_config.should_show_candidates_view)
+    {
+      String letter = GlideTyping.letter_of(value);
+      if (letter != null)
+        ptr.glide = new GlideTyping(x, y, letter);
+    }
     _ptrs.add(ptr);
     startLongPress(ptr);
     _handler.onPointerDown(value, false);
@@ -260,6 +277,35 @@ public final class Pointers implements Handler.Callback
     return null;
   }
 
+  private void track_glide(Pointer ptr, float x, float y)
+  {
+    final int steps = 4;
+    for (int i = 1; i <= steps; i++)
+    {
+      float xi = ptr.lastX + (x - ptr.lastX) * i / steps;
+      float yi = ptr.lastY + (y - ptr.lastY) * i / steps;
+      KeyboardData.Key k = _handler.getKeyAtPosition(xi, yi);
+      if (k == null)
+        continue;
+      String letter = GlideTyping.letter_of(k.keys[0]);
+      if (letter == null)
+        continue;
+      ptr.glide.add_letter(letter);
+      if (!ptr.glide.active() && k != ptr.key)
+      {
+        ptr.glide.activate();
+        stopLongPress(ptr);
+        ptr.gesture = null;
+        ptr.value = ptr.base_value;
+        ptr.flags = 0;
+        _handler.onPointerFlagsChanged(true);
+      }
+    }
+    ptr.glide.add_point(x, y);
+    ptr.lastX = x;
+    ptr.lastY = y;
+  }
+
   public void onTouchMove(float x, float y, int pointerId)
   {
     Pointer ptr = getPtr(pointerId);
@@ -269,6 +315,13 @@ public final class Pointers implements Handler.Callback
     {
       ptr.sliding.onTouchMove(ptr, x, y);
       return;
+    }
+
+    if (ptr.glide != null)
+    {
+      track_glide(ptr, x, y);
+      if (ptr.glide.active())
+        return;
     }
 
     // The position in a IME windows is clampled to view.
@@ -556,6 +609,11 @@ public final class Pointers implements Handler.Callback
     public int timeoutWhat;
     /** [null] when not in sliding mode. */
     public Sliding sliding;
+    /** [null] when glide typing is disabled or the key is not a letter. */
+    public GlideTyping glide;
+    public KeyValue base_value;
+    public float lastX;
+    public float lastY;
 
     public Pointer(int p, KeyboardData.Key k, KeyValue v, float x, float y, Modifiers m, int f)
     {
@@ -563,12 +621,16 @@ public final class Pointers implements Handler.Callback
       key = k;
       gesture = null;
       value = v;
+      base_value = v;
       downX = x;
       downY = y;
+      lastX = x;
+      lastY = y;
       modifiers = m;
       flags = f;
       timeoutWhat = -1;
       sliding = null;
+      glide = null;
     }
 
     public boolean hasFlagsAny(int has)
@@ -833,5 +895,11 @@ public final class Pointers implements Handler.Callback
 
     /** Key is repeating. */
     public void onPointerHold(KeyValue k, Modifiers mods, VibratorCompat.Mode vibrateStrength);
+
+    /** Key under the given coordinates, [null] when outside the keyboard. */
+    public KeyboardData.Key getKeyAtPosition(float x, float y);
+
+    /** A glide path ended. Return [true] if it was handled. */
+    public boolean onGlide(GlideTyping glide, Modifiers mods);
   }
 }

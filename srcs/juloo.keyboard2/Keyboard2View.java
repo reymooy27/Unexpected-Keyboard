@@ -18,7 +18,9 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Keyboard2View extends View
   implements View.OnTouchListener, Pointers.IPointerEventHandler
@@ -52,6 +54,7 @@ public class Keyboard2View extends View
 
   private Theme _theme;
   private Theme.Computed _tc;
+  private Map<String, float[]> _letter_centers = null;
 
   private static RectF _tmpRect = new RectF();
 
@@ -110,6 +113,7 @@ public class Keyboard2View extends View
     _shift_key = _keyboard.findKeyWithValue(KeyValue.SHIFT);
     _compose_key = _keyboard.findKeyWithValue(KeyValue.COMPOSE);
     KeyModifier.set_modmap(_keyboard.modmap);
+    _letter_centers = null;
     reset();
   }
 
@@ -239,7 +243,8 @@ public class Keyboard2View extends View
     return null;
   }
 
-  private KeyboardData.Key getKeyAtPosition(float tx, float ty)
+  @Override
+  public KeyboardData.Key getKeyAtPosition(float tx, float ty)
   {
     KeyboardData.Row row = getRowAtPosition(ty);
     float x = _marginLeft;
@@ -258,6 +263,42 @@ public class Keyboard2View extends View
     return null;
   }
 
+  @Override
+  public boolean onGlide(GlideTyping glide, Pointers.Modifiers mods)
+  {
+    if (_keyboard == null || _tc == null)
+      return false;
+    return _config.handler.glide_typed(glide, letter_centers(), _keyWidth, mods);
+  }
+
+  private Map<String, float[]> letter_centers()
+  {
+    if (_letter_centers != null)
+      return _letter_centers;
+    Map<String, float[]> centers = new HashMap<String, float[]>();
+    _letter_centers = centers;
+    if (_keyboard == null || _tc == null)
+      return centers;
+    float y = _tc.margin_top;
+    for (KeyboardData.Row row : _keyboard.rows)
+    {
+      y += row.shift * _tc.row_height;
+      float x = _marginLeft + _tc.margin_left;
+      float keyH = row.height * _tc.row_height - _tc.vertical_margin;
+      for (KeyboardData.Key key : row.keys)
+      {
+        x += key.shift * _keyWidth;
+        float keyW = _keyWidth * key.width - _tc.horizontal_margin;
+        String letter = GlideTyping.letter_of(key.keys[0]);
+        if (letter != null && !centers.containsKey(letter))
+          centers.put(letter, new float[] { x + keyW / 2f, y + keyH / 2f });
+        x += _keyWidth * key.width;
+      }
+      y += row.height * _tc.row_height;
+    }
+    return centers;
+  }
+
   private void vibrate()
   {
     VibratorCompat.vibrate(this, _config, VibratorCompat.Mode.TAP);
@@ -273,6 +314,7 @@ public class Keyboard2View extends View
     _marginBottom = _config.margin_bottom + _insets_bottom;
     _keyWidth = (width - _marginLeft - _marginRight) / _keyboard.keysWidth;
     _tc = new Theme.Computed(_theme, _config, _keyWidth, _keyboard);
+    _letter_centers = null;
     // Compute the size of labels based on the width or the height of keys. The
     // margin around keys is taken into account. Keys normal aspect ratio is
     // assumed to be 3/2 for a 10 columns layout. It's generally more, the

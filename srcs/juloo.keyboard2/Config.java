@@ -267,6 +267,8 @@ public final class Config extends ConfigPrefs
     public void key_up(KeyValue value, Pointers.Modifiers mods);
     public void mods_changed(Pointers.Modifiers mods);
     public void suggestion_entered(String text);
+    public boolean glide_typed(GlideTyping glide, Map<String, float[]> centers,
+        float keyWidth, Pointers.Modifiers mods);
   }
 
   /** Config migrations. */
