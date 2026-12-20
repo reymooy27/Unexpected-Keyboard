@@ -5,10 +5,12 @@ import android.content.ContextWrapper;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build.VERSION;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
@@ -55,6 +57,10 @@ public class Keyboard2View extends View
   private Theme _theme;
   private Theme.Computed _tc;
   private Map<String, float[]> _letter_centers = null;
+  private GlideTyping _fading_glide = null;
+  private long _glide_end_ms = 0;
+  private final Paint _glide_paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Path _glide_path = new Path();
 
   private static RectF _tmpRect = new RectF();
 
@@ -71,6 +77,9 @@ public class Keyboard2View extends View
     _theme = new Theme(getContext(), attrs);
     _config = Config.globalConfig();
     _pointers = new Pointers(this, _config);
+    _glide_paint.setStyle(Paint.Style.STROKE);
+    _glide_paint.setStrokeCap(Paint.Cap.ROUND);
+    _glide_paint.setStrokeJoin(Paint.Join.ROUND);
     refresh_navigation_bar(context);
     setOnTouchListener(this);
     int layout_id = (attrs == null) ? 0 :
@@ -121,6 +130,7 @@ public class Keyboard2View extends View
   {
     _mods = Pointers.Modifiers.EMPTY;
     _pointers.clear();
+    _fading_glide = null;
     requestLayout();
     invalidate();
   }
@@ -214,11 +224,17 @@ public class Keyboard2View extends View
         float ty = event.getY(p);
         KeyboardData.Key key = getKeyAtPosition(tx, ty);
         if (key != null)
+        {
+          if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
+            _fading_glide = null;
           _pointers.onTouchDown(tx, ty, event.getPointerId(p), key);
+        }
         break;
       case MotionEvent.ACTION_MOVE:
         for (p = 0; p < event.getPointerCount(); p++)
           _pointers.onTouchMove(event.getX(p), event.getY(p), event.getPointerId(p));
+        if (_pointers.active_glide() != null)
+          invalidate();
         break;
       case MotionEvent.ACTION_CANCEL:
         _pointers.onTouchCancel();
@@ -268,7 +284,21 @@ public class Keyboard2View extends View
   {
     if (_keyboard == null || _tc == null)
       return false;
-    return _config.handler.glide_typed(glide, letter_centers(), _keyWidth, mods);
+    boolean handled = _config.handler.glide_typed(glide, letter_centers(), _keyWidth, mods);
+    if (handled)
+    {
+      _fading_glide = glide;
+      _glide_end_ms = SystemClock.uptimeMillis();
+    }
+    return handled;
+  }
+
+  @Override
+  public void onGlideProgress(GlideTyping glide, Pointers.Modifiers mods)
+  {
+    if (_keyboard == null || _tc == null)
+      return;
+    _config.handler.glide_preview(glide, letter_centers(), _keyWidth, mods);
   }
 
   private Map<String, float[]> letter_centers()
@@ -430,6 +460,50 @@ public class Keyboard2View extends View
       }
       y += row.height * _tc.row_height;
     }
+    draw_glide_trail(canvas);
+  }
+
+  private void draw_glide_trail(Canvas canvas)
+  {
+    GlideTyping g = _pointers.active_glide();
+    float alpha = 1.f;
+    if (g == null)
+    {
+      if (_fading_glide == null)
+        return;
+      long elapsed = SystemClock.uptimeMillis() - _glide_end_ms;
+      long duration = 180;
+      if (elapsed >= duration)
+      {
+        _fading_glide = null;
+        return;
+      }
+      g = _fading_glide;
+      alpha = 1.f - elapsed / (float)duration;
+    }
+    List<float[]> pts = g.points();
+    if (pts.size() < 2)
+      return;
+    _glide_path.reset();
+    _glide_path.moveTo(pts.get(0)[0], pts.get(0)[1]);
+    for (int i = 1; i < pts.size() - 1; i++)
+    {
+      float[] p = pts.get(i);
+      float[] n = pts.get(i + 1);
+      _glide_path.quadTo(p[0], p[1], (p[0] + n[0]) / 2f, (p[1] + n[1]) / 2f);
+    }
+    float[] last = pts.get(pts.size() - 1);
+    _glide_path.lineTo(last[0], last[1]);
+    float w = Math.max(_keyWidth * 0.2f, 6f);
+    _glide_paint.setColor(_theme.activatedColor);
+    _glide_paint.setStrokeWidth(w * 2.2f);
+    _glide_paint.setAlpha((int)(45 * alpha));
+    canvas.drawPath(_glide_path, _glide_paint);
+    _glide_paint.setStrokeWidth(w);
+    _glide_paint.setAlpha((int)(190 * alpha));
+    canvas.drawPath(_glide_path, _glide_paint);
+    if (_pointers.active_glide() == null)
+      postInvalidateOnAnimation();
   }
 
   @Override
@@ -482,6 +556,10 @@ public class Keyboard2View extends View
       }
       return _theme.pressedColor;
     }
+    if (k.getKind() == KeyValue.Kind.Event
+        && k.getEvent() == KeyValue.Event.TOGGLE_GLIDE)
+      return _config.glide_typing ?
+        _theme.activatedColor : _theme.secondaryLabelColor;
     if (k.hasFlagsAny(KeyValue.FLAG_SECONDARY | KeyValue.FLAG_GREYED))
     {
       if (k.hasFlagsAny(KeyValue.FLAG_GREYED))

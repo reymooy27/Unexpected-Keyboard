@@ -75,9 +75,13 @@ public class DictionariesActivity extends Activity
 
   static final String DICT_REPO_URL =
     "https://raw.githubusercontent.com/Julow/Unexpected-Keyboard-dictionaries/refs/heads/main";
+  static final String ID_DICT_URL =
+    "https://raw.githubusercontent.com/reymooy27/Unexpected-Keyboard/master/dictionaries/id.dict";
 
   static Uri url_of_dictionary(String dict_name)
   {
+    if (dict_name.equals("id"))
+      return Uri.parse(ID_DICT_URL);
     int format_version = Cdict.format_version();
     return Uri.parse(DICT_REPO_URL + "/v" + format_version + "/" + dict_name
         + ".dict");

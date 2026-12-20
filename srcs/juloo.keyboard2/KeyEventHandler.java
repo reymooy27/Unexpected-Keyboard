@@ -166,12 +166,12 @@ public final class KeyEventHandler
   {
     String[] words = _suggestions.glide_candidates(glide, centers, keyWidth);
     if (words.length == 0)
-      return false;
-    if (mods.has(KeyValue.Modifier.SHIFT))
     {
-      for (int i = 0; i < words.length; i++)
-        words[i] = words[i].substring(0, 1).toUpperCase() + words[i].substring(1);
+      _suggestions.set_glide_suggestions(words);
+      return false;
     }
+    if (mods.has(KeyValue.Modifier.SHIFT))
+      capitalize(words);
     String inserted = _config.suggestions_add_space ? words[0] + " " : words[0];
     send_text(inserted);
     _suggestions.set_glide_suggestions(words);
@@ -179,6 +179,22 @@ public final class KeyEventHandler
     _last_action = LastAction.OTHER;
     _next_last_action = LastAction.OTHER;
     return true;
+  }
+
+  @Override
+  public void glide_preview(GlideTyping glide, Map<String, float[]> centers,
+      float keyWidth, Pointers.Modifiers mods)
+  {
+    String[] words = _suggestions.glide_candidates(glide, centers, keyWidth);
+    if (mods.has(KeyValue.Modifier.SHIFT))
+      capitalize(words);
+    _suggestions.set_glide_suggestions(words);
+  }
+
+  static void capitalize(String[] words)
+  {
+    for (int i = 0; i < words.length; i++)
+      words[i] = words[i].substring(0, 1).toUpperCase() + words[i].substring(1);
   }
 
   @Override

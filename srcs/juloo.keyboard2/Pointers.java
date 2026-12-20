@@ -74,6 +74,14 @@ public final class Pointers implements Handler.Callback
     return false;
   }
 
+  public GlideTyping active_glide()
+  {
+    for (Pointer p : _ptrs)
+      if (p.glide != null && p.glide.active())
+        return p.glide;
+    return null;
+  }
+
   /** See [FLAG_P_*] flags. Returns [-1] if the key is not pressed. */
   public int getKeyFlags(KeyValue kv)
   {
@@ -279,6 +287,7 @@ public final class Pointers implements Handler.Callback
 
   private void track_glide(Pointer ptr, float x, float y)
   {
+    int old_count = ptr.glide.letter_count();
     final int steps = 4;
     for (int i = 1; i <= steps; i++)
     {
@@ -304,6 +313,8 @@ public final class Pointers implements Handler.Callback
     ptr.glide.add_point(x, y);
     ptr.lastX = x;
     ptr.lastY = y;
+    if (ptr.glide.active() && ptr.glide.letter_count() != old_count)
+      _handler.onGlideProgress(ptr.glide, ptr.modifiers);
   }
 
   public void onTouchMove(float x, float y, int pointerId)
@@ -901,5 +912,7 @@ public final class Pointers implements Handler.Callback
 
     /** A glide path ended. Return [true] if it was handled. */
     public boolean onGlide(GlideTyping glide, Modifiers mods);
+
+    public void onGlideProgress(GlideTyping glide, Modifiers mods);
   }
 }

@@ -39,6 +39,8 @@ public final class GlideTyping
 
   public void activate() { _active = true; }
   public boolean active() { return _active; }
+  public List<float[]> points() { return _points; }
+  public int letter_count() { return _letters.size(); }
 
   public void add_point(float x, float y)
   {

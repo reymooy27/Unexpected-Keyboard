@@ -193,6 +193,12 @@ public final class Config extends ConfigPrefs
     _prefs.edit().putBoolean("clipboard_history_enabled", e).apply();
   }
 
+  public void set_glide_typing(boolean e)
+  {
+    glide_typing = e;
+    _prefs.edit().putBoolean("glide_typing", e).apply();
+  }
+
   private static float dip_to_px(DisplayMetrics dm, float value)
   {
     return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, dm);
@@ -268,6 +274,8 @@ public final class Config extends ConfigPrefs
     public void mods_changed(Pointers.Modifiers mods);
     public void suggestion_entered(String text);
     public boolean glide_typed(GlideTyping glide, Map<String, float[]> centers,
+        float keyWidth, Pointers.Modifiers mods);
+    public void glide_preview(GlideTyping glide, Map<String, float[]> centers,
         float keyWidth, Pointers.Modifiers mods);
   }
 

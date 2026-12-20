@@ -521,6 +521,10 @@ public class Keyboard2 extends InputMethodService
         case CHANGE_DICTIONARY:
           new DictionarySwitcher(Keyboard2.this, _dictionaries, this).choose();
           break;
+
+        case TOGGLE_GLIDE:
+          _config.set_glide_typing(!_config.glide_typing);
+          break;
       }
     }
 
