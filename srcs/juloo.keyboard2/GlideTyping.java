@@ -1,15 +1,16 @@
 package juloo.keyboard2;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /** Track a glide path over the letter keys and decode it to dictionary words.
 
-    This is a small MVP decoder: it keeps the raw pointer path and the letters
-    that were crossed, keeps words whose letters are a subsequence of the
-    crossed keys, then ranks them by shape distance (DTW) and frequency. */
+    This decoder keeps the raw pointer path and the letters that were crossed,
+    keeps words whose letters are a subsequence of the crossed keys, then ranks
+    them by shape distance to the word's ideal path and frequency. */
 public final class GlideTyping
 {
   public static final class Word
@@ -101,8 +102,6 @@ public final class GlideTyping
     float[] scores = new float[max];
     int count = 0;
     float fw = Math.max(keyWidth, 1.f);
-    float[] prev = new float[path.length + 1];
-    float[] cur = new float[path.length + 1];
 
     for (Word w : words)
     {
@@ -112,10 +111,13 @@ public final class GlideTyping
         continue;
       if (!subsequence(folded, pathLetters))
         continue;
-      float[][] wc = word_centers(text, centers);
+      float[][] wc = word_centers(folded, centers);
       if (wc == null)
         continue;
-      float score = score(path, wc, fw, w.freq, prev, cur);
+      float[][] ideal = resample(Arrays.asList(wc), path.length);
+      if (ideal.length < 2)
+        continue;
+      float score = score(path, ideal, fw, w.freq);
       if (count < max || score < scores[count - 1])
       {
         int i = (count < max) ? count++ : max - 1;
@@ -181,33 +183,22 @@ public final class GlideTyping
     return r;
   }
 
-  /** Dynamic time warping between the path and the word's key centers. The
-      arrays [prev] and [cur] are reused between words. */
-  static float score(float[][] path, float[][] wc, float keyWidth, int freq,
-      float[] prev, float[] cur)
+  /** Mean distance between the path and the word's ideal path. Both paths
+      are resampled by arc length to the same number of points before this is
+      called. */
+  static float score(float[][] path, float[][] ideal, float keyWidth, int freq)
   {
     int n = path.length;
-    for (int j = 0; j <= n; j++)
-      prev[j] = Float.POSITIVE_INFINITY;
-    prev[0] = 0.f;
-    for (int i = 1; i <= wc.length; i++)
+    float sum = 0.f;
+    for (int i = 0; i < n; i++)
     {
-      cur[0] = Float.POSITIVE_INFINITY;
-      for (int j = 1; j <= n; j++)
-      {
-        float dx = path[j - 1][0] - wc[i - 1][0];
-        float dy = path[j - 1][1] - wc[i - 1][1];
-        float cost = dx * dx + dy * dy;
-        float m = Math.min(prev[j - 1], Math.min(prev[j], cur[j - 1]));
-        cur[j] = cost + m;
-      }
-      float[] t = prev;
-      prev = cur;
-      cur = t;
+      float dx = path[i][0] - ideal[i][0];
+      float dy = path[i][1] - ideal[i][1];
+      sum += dx * dx + dy * dy;
     }
-    float shape = (float)Math.sqrt(prev[n] / wc.length);
-    float start = dist(path[0], wc[0]);
-    float end = dist(path[n - 1], wc[wc.length - 1]);
+    float shape = (float)Math.sqrt(sum / n);
+    float start = dist(path[0], ideal[0]);
+    float end = dist(path[n - 1], ideal[n - 1]);
     return shape + 0.6f * (start + end) - 0.03f * keyWidth * freq;
   }
 
@@ -218,19 +209,14 @@ public final class GlideTyping
     return (float)Math.sqrt(dx * dx + dy * dy);
   }
 
-  /** Resample a polyline to at most [max] points, evenly by arc length. */
+  /** Resample a polyline to [max] points, evenly by arc length. */
   static float[][] resample(List<float[]> pts, int max)
   {
     int n = pts.size();
     if (n == 0)
       return new float[0][];
-    if (n <= max)
-    {
-      float[][] out = new float[n][];
-      for (int i = 0; i < n; i++)
-        out[i] = pts.get(i);
-      return out;
-    }
+    if (n == 1)
+      return new float[][] { pts.get(0) };
     float[] cum = new float[n];
     for (int i = 1; i < n; i++)
       cum[i] = cum[i - 1] + dist(pts.get(i - 1), pts.get(i));
