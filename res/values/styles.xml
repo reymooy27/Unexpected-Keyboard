@@ -1,5 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <style name="whisper_bar">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:orientation">horizontal</item>
+    <item name="android:gravity">center_vertical</item>
+    <item name="android:background">?attr/colorKeyAction</item>
+    <item name="android:paddingStart">8dp</item>
+    <item name="android:paddingEnd">8dp</item>
+    <item name="android:paddingTop">4dp</item>
+    <item name="android:paddingBottom">4dp</item>
+    <item name="android:visibility">gone</item>
+  </style>
+  <style name="whisper_wave">
+    <item name="android:layout_width">84dp</item>
+    <item name="android:layout_height">24dp</item>
+    <item name="android:layout_marginEnd">8dp</item>
+    <item name="android:visibility">gone</item>
+  </style>
+  <style name="whisper_status">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:gravity">center_vertical</item>
+    <item name="android:textSize">13sp</item>
+    <item name="android:textColor">?attr/colorLabel</item>
+  </style>
+  <style name="whisper_stop">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:paddingStart">12dp</item>
+    <item name="android:paddingEnd">12dp</item>
+    <item name="android:paddingTop">4dp</item>
+    <item name="android:paddingBottom">4dp</item>
+    <item name="android:background">?attr/colorKey</item>
+    <item name="android:textSize">13sp</item>
+    <item name="android:textColor">?attr/colorLabel</item>
+    <item name="android:visibility">gone</item>
+    <item name="android:clickable">true</item>
+    <item name="android:focusable">true</item>
+  </style>
   <!-- Candidates view -->
   <style name="candidates_view">
     <item name="android:layout_width">match_parent</item>

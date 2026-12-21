@@ -31,6 +31,7 @@ android {
       java.srcDirs("srcs/juloo.keyboard2", "vendor/cdict/java/juloo.cdict")
       res.srcDirs("res", "build/generated-resources")
       assets.srcDirs("assets")
+      jniLibs.srcDirs("libs")
     }
 
     named("test") {
@@ -89,6 +90,10 @@ android {
       resValue("bool", "debug_logs", "true")
       signingConfig = signingConfigs["debug"]
     }
+  }
+
+  androidResources {
+    noCompress += "bin"
   }
 
   compileOptions {

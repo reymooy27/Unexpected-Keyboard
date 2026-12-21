@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:hardwareAccelerated="false" android:orientation="vertical" android:background="?attr/colorKeyboard">
+  <LinearLayout android:id="@+id/whisper_bar" style="@style/whisper_bar">
+    <juloo.keyboard2.WhisperWaveView android:id="@+id/whisper_wave" style="@style/whisper_wave"/>
+    <TextView android:id="@+id/whisper_status" style="@style/whisper_status"/>
+    <TextView android:id="@+id/whisper_stop" style="@style/whisper_stop" android:text="@string/status_whisper_stop"/>
+  </LinearLayout>
   <juloo.keyboard2.suggestions.CandidatesView android:id="@+id/candidates_view" style="@style/candidates_view">
     <TextView android:id="@+id/candidates_emoji" style="@style/candidates_emoji"/>
     <TextView android:id="@+id/candidates_left" style="@style/candidates_item"/>

@@ -12,3 +12,5 @@ Build command (cdict-tool from `Julow/cdict`):
 cdict-tool build --subst-file=substitutions.json -o id.dict main:id_merged.combined
 gzip -9 -n -c id.dict > id.dict
 ```
+
+Checksum in `res/values/dictionaries.xml` is SHA-256 of the decompressed dictionary data.

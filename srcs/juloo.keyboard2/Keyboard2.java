@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.InputMethodSubtype;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -51,6 +52,12 @@ public class Keyboard2 extends InputMethodService
   private ViewGroup _emojiPane = null;
   private ViewGroup _clipboard_pane = null;
   private Handler _handler;
+
+  private WhisperDictation _whisper;
+  private View _whisper_bar;
+  private TextView _whisper_status;
+  private WhisperWaveView _whisper_wave;
+  private View _whisper_stop;
 
   private Config _config;
 
@@ -132,6 +139,7 @@ public class Keyboard2 extends InputMethodService
     super.onCreate();
     SharedPreferences prefs = DirectBootAwarePreferences.get_shared_preferences(this);
     _handler = new Handler(getMainLooper());
+    _whisper = new WhisperDictation(this);
     _foldStateTracker = new FoldStateTracker(this);
     _dictionaries = Dictionaries.instance(this);
     Config.initGlobalConfig(prefs, getResources(),
@@ -154,6 +162,7 @@ public class Keyboard2 extends InputMethodService
   public void onDestroy() {
     super.onDestroy();
 
+    _whisper.cancel();
     _foldStateTracker.close();
   }
 
@@ -162,6 +171,47 @@ public class Keyboard2 extends InputMethodService
     _keyboard_container_view = (ViewGroup)inflate_view(R.layout.keyboard);
     _keyboard_layout_view = (Keyboard2View)_keyboard_container_view.findViewById(R.id.keyboard_view);
     _candidates_view = (CandidatesView)_keyboard_container_view.findViewById(R.id.candidates_view);
+    _whisper_bar = _keyboard_container_view.findViewById(R.id.whisper_bar);
+    _whisper_status = (TextView)_keyboard_container_view.findViewById(R.id.whisper_status);
+    _whisper_wave = (WhisperWaveView)_keyboard_container_view.findViewById(R.id.whisper_wave);
+    _whisper_stop = _keyboard_container_view.findViewById(R.id.whisper_stop);
+    _whisper_stop.setOnClickListener(v -> _whisper.toggle());
+  }
+
+  private final Runnable _hide_whisper_status = () -> {
+    if (_whisper_bar != null)
+      _whisper_bar.setVisibility(View.GONE);
+    if (_whisper_wave != null)
+      _whisper_wave.setActive(false);
+  };
+
+  void set_whisper_status(int res_id, boolean auto_hide)
+  {
+    if (_whisper_bar == null)
+      return;
+    _handler.removeCallbacks(_hide_whisper_status);
+    if (res_id == 0)
+    {
+      _whisper_bar.setVisibility(View.GONE);
+      _whisper_wave.setActive(false);
+      return;
+    }
+    boolean recording = (res_id == R.string.status_whisper_recording);
+    _whisper_bar.setVisibility(View.VISIBLE);
+    _whisper_status.setText(res_id);
+    _whisper_wave.setVisibility(recording ? View.VISIBLE : View.GONE);
+    _whisper_wave.setActive(recording);
+    if (!recording)
+      _whisper_wave.setLevel(0f);
+    _whisper_stop.setVisibility(recording ? View.VISIBLE : View.GONE);
+    if (auto_hide)
+      _handler.postDelayed(_hide_whisper_status, 1800);
+  }
+
+  void set_whisper_level(float level)
+  {
+    if (_whisper_wave != null && _whisper_wave.getVisibility() == View.VISIBLE)
+      _whisper_wave.setLevel(level);
   }
 
   InputMethodManager get_imm()
@@ -373,6 +423,7 @@ public class Keyboard2 extends InputMethodService
   public void onFinishInputView(boolean finishingInput)
   {
     super.onFinishInputView(finishingInput);
+    _whisper.cancel();
     _keyboard_layout_view.reset();
   }
 
@@ -504,7 +555,9 @@ public class Keyboard2 extends InputMethodService
           break;
 
         case SWITCH_VOICE_TYPING:
-          if (!VoiceImeSwitcher.switch_to_voice_ime(Keyboard2.this, get_imm(),
+          if (WhisperNative.available())
+            _whisper.toggle();
+          else if (!VoiceImeSwitcher.switch_to_voice_ime(Keyboard2.this, get_imm(),
                 Config.globalPrefs()))
             _config.shouldOfferVoiceTyping = false;
           break;

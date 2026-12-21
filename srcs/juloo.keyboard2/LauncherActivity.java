@@ -1,7 +1,9 @@
 package juloo.keyboard2;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.drawable.Animatable;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -26,6 +28,7 @@ import juloo.keyboard2.R;
 
 public class LauncherActivity extends Activity implements Handler.Callback
 {
+  public static final String EXTRA_REQUEST_RECORD_AUDIO = "request_record_audio";
   /** Text is replaced when receiving key events. */
   TextView _tryhere_text;
   EditText _tryhere_area;
@@ -40,6 +43,11 @@ public class LauncherActivity extends Activity implements Handler.Callback
     setContentView(R.layout.launcher_activity);
     _tryhere_text = (TextView)findViewById(R.id.launcher_tryhere_text);
     _tryhere_area = (EditText)findViewById(R.id.launcher_tryhere_area);
+    if (VERSION.SDK_INT >= 23
+        && getIntent().getBooleanExtra(EXTRA_REQUEST_RECORD_AUDIO, false)
+        && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED)
+      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 0);
     if (VERSION.SDK_INT >= 28)
       _tryhere_area.addOnUnhandledKeyEventListener(
           this.new Tryhere_OnUnhandledKeyEventListener());
