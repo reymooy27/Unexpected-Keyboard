@@ -56,6 +56,9 @@ public class Keyboard2 extends InputMethodService
   private WhisperDictation _whisper;
   private View _whisper_bar;
   private TextView _whisper_status;
+  private int _whisper_status_res = 0;
+  private String _whisper_text = null;
+  private long _whisper_elapsed = -1;
   private WhisperWaveView _whisper_wave;
   private View _whisper_stop;
 
@@ -162,7 +165,7 @@ public class Keyboard2 extends InputMethodService
   public void onDestroy() {
     super.onDestroy();
 
-    _whisper.cancel();
+    _whisper.shutdown();
     _foldStateTracker.close();
   }
 
@@ -183,7 +186,51 @@ public class Keyboard2 extends InputMethodService
       _whisper_bar.setVisibility(View.GONE);
     if (_whisper_wave != null)
       _whisper_wave.setActive(false);
+    _whisper_status_res = 0;
+    _whisper_text = null;
+    _whisper_elapsed = -1;
   };
+
+  // The words heard so far while the user is still speaking; the last one is what the eye follows.
+  void set_whisper_text(String text)
+  {
+    if (_whisper_bar == null)
+      return;
+    _whisper_text = (text == null || text.isEmpty()) ? null : text;
+    if (_whisper_text == null)
+    {
+      if (_whisper_status_res != 0)
+        update_whisper_status_text();
+      return;
+    }
+    _whisper_bar.setVisibility(View.VISIBLE);
+    _whisper_status.setText(_whisper_text.length() > 60
+        ? "…" + _whisper_text.substring(_whisper_text.length() - 59) : _whisper_text);
+  }
+
+  private void update_whisper_status_text()
+  {
+    if (_whisper_status == null || _whisper_status_res == 0)
+      return;
+    if (_whisper_text != null)
+    {
+      set_whisper_text(_whisper_text);
+      return;
+    }
+    int res = _whisper_status_res;
+    int timed = 0;
+    if (res == R.string.status_whisper_recording)
+      timed = R.string.status_whisper_recording_timed;
+    else if (res == R.string.status_whisper_preparing)
+      timed = R.string.status_whisper_preparing_timed;
+    else if (res == R.string.status_whisper_transcribing)
+      timed = R.string.status_whisper_transcribing_timed;
+    if (timed != 0 && _whisper_elapsed >= 0)
+      _whisper_status.setText(getString(timed,
+            WhisperService.format_elapsed(_whisper_elapsed)));
+    else
+      _whisper_status.setText(res);
+  }
 
   void set_whisper_status(int res_id, boolean auto_hide)
   {
@@ -194,11 +241,17 @@ public class Keyboard2 extends InputMethodService
     {
       _whisper_bar.setVisibility(View.GONE);
       _whisper_wave.setActive(false);
+      _whisper_status_res = 0;
+      _whisper_text = null;
+      _whisper_elapsed = -1;
       return;
     }
     boolean recording = (res_id == R.string.status_whisper_recording);
     _whisper_bar.setVisibility(View.VISIBLE);
-    _whisper_status.setText(res_id);
+    _whisper_status_res = res_id;
+    _whisper_text = null;
+    _whisper_elapsed = -1;
+    update_whisper_status_text();
     _whisper_wave.setVisibility(recording ? View.VISIBLE : View.GONE);
     _whisper_wave.setActive(recording);
     if (!recording)
@@ -206,6 +259,14 @@ public class Keyboard2 extends InputMethodService
     _whisper_stop.setVisibility(recording ? View.VISIBLE : View.GONE);
     if (auto_hide)
       _handler.postDelayed(_hide_whisper_status, 1800);
+  }
+
+  void set_whisper_elapsed(long seconds)
+  {
+    if (_whisper_status_res == 0)
+      return;
+    _whisper_elapsed = seconds;
+    update_whisper_status_text();
   }
 
   void set_whisper_level(float level)
@@ -312,6 +373,7 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void onStartInputView(EditorInfo info, boolean restarting)
   {
+    _whisper.attach();
     _config.editor_config.refresh(info, getResources());
     refresh_config();
     _currentSpecialLayout = refresh_special_layout();
@@ -423,7 +485,7 @@ public class Keyboard2 extends InputMethodService
   public void onFinishInputView(boolean finishingInput)
   {
     super.onFinishInputView(finishingInput);
-    _whisper.cancel();
+    _whisper.detach();
     _keyboard_layout_view.reset();
   }
 

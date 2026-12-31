@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -16,6 +17,7 @@ struct CancelContext {
     JNIEnv * env;
     jobject cancelled;
     jmethodID get;
+    std::chrono::steady_clock::time_point deadline;
 };
 
 struct ModelContext {
@@ -27,7 +29,7 @@ std::mutex g_mutex;
 ModelContext g_model;
 
 const char * const CODING_PROMPT =
-    "Transkripsi perintah coding dan istilah teknis: git commit push pull merge rebase branch status remote pull request repository tag release GitHub checkout clone fetch diff docker build run compose container image Dockerfile kubernetes kubectl pod deployment service helm cluster deploy server cloud AWS Azure GCP HTTPS port endpoint API request response JSON YAML HTTP token JWT OAuth CORS frontend backend database SQL query migration schema Redis PostgreSQL MySQL MongoDB cache queue Kafka microservice compile debug log error exception lint coverage test unit refactor code review issue bug feature version dependency package library framework module import export function method class variable string integer boolean array loop async await memory architecture config environment variable CLI terminal shell bash script pipeline CI CD GitHub Actions Terraform Ansible React Next.js Node.js npm TypeScript JavaScript Python Java Kotlin Gradle Android Swift Flutter Go Rust PHP HTML CSS Tailwind Jest Playwright Claude ChatGPT OpenAI LLM prompt embedding AI model fine-tune RAG agent MCP";
+    "Transkripsi bahasa Indonesia dan istilah coding: git commit push pull merge rebase branch docker build run API JSON YAML SQL database Redis PostgreSQL MongoDB cache queue Kubernetes deploy server endpoint token JWT OAuth CORS frontend backend debug log error lint test refactor code review bug feature package library framework import export function method class variable string integer boolean array async await memory config environment CLI terminal bash script pipeline GitHub Actions React Node npm TypeScript JavaScript Python Java Kotlin Gradle Android Swift Go Rust HTML CSS Tailwind Jest Playwright Claude OpenAI LLM prompt embedding AI model fine-tune RAG agent MCP";
 
 std::string jstring_to_utf8(JNIEnv * env, jstring value) {
     if (value == nullptr) {
@@ -44,7 +46,13 @@ std::string jstring_to_utf8(JNIEnv * env, jstring value) {
 
 bool is_cancelled(void * user_data) {
     auto * cancel = static_cast<CancelContext *>(user_data);
-    if (cancel == nullptr || cancel->env == nullptr || cancel->cancelled == nullptr || cancel->get == nullptr) {
+    if (cancel == nullptr) {
+        return false;
+    }
+    if (std::chrono::steady_clock::now() > cancel->deadline) {
+        return true;
+    }
+    if (cancel->env == nullptr || cancel->cancelled == nullptr || cancel->get == nullptr) {
         return false;
     }
     return cancel->env->CallBooleanMethod(cancel->cancelled, cancel->get) == JNI_TRUE;
@@ -61,7 +69,7 @@ whisper_context * get_model(const std::string & path) {
     }
     whisper_context_params cparams = whisper_context_default_params();
     cparams.use_gpu = false;
-    cparams.flash_attn = false;
+    cparams.flash_attn = true;
     whisper_context * ctx = whisper_init_from_file_with_params(path.c_str(), cparams);
     if (ctx != nullptr) {
         g_model.ctx = ctx;
@@ -78,6 +86,57 @@ std::string trim(const std::string & input) {
     }
     const size_t last = input.find_last_not_of(whitespace);
     return input.substr(first, last - first + 1);
+}
+
+std::vector<float> trim_silence(const std::vector<int16_t> & samples) {
+    const size_t n = samples.size();
+    if (n == 0) {
+        return {};
+    }
+    const size_t win = 320; // 20 ms at 16 kHz
+    const size_t nwin = (n + win - 1) / win;
+    std::vector<float> rms(nwin, 0.0f);
+    float peak = 0.0f;
+    for (size_t w = 0; w < nwin; ++w) {
+        const size_t start = w * win;
+        const size_t end = std::min(n, start + win);
+        double sum = 0.0;
+        for (size_t i = start; i < end; ++i) {
+            const double v = static_cast<double>(samples[i]) / 32768.0;
+            sum += v * v;
+        }
+        const float r = static_cast<float>(std::sqrt(sum / std::max<size_t>(1, end - start)));
+        rms[w] = r;
+        if (r > peak) {
+            peak = r;
+        }
+    }
+    if (peak < 0.0015f) {
+        return {};
+    }
+    const float threshold = std::max(0.002f, peak * 0.04f);
+    size_t first = nwin;
+    size_t last = 0;
+    for (size_t w = 0; w < nwin; ++w) {
+        if (rms[w] >= threshold) {
+            if (first == nwin) {
+                first = w;
+            }
+            last = w;
+        }
+    }
+    if (first == nwin) {
+        return {};
+    }
+    const size_t pad = 10; // 200 ms pad
+    const size_t start = first > pad ? (first - pad) * win : 0;
+    const size_t end = std::min(n, (last + 1 + pad) * win);
+    std::vector<float> audio;
+    audio.reserve(end - start);
+    for (size_t i = start; i < end; ++i) {
+        audio.push_back(static_cast<float>(samples[i]) / 32768.0f);
+    }
+    return audio;
 }
 
 }
@@ -115,9 +174,9 @@ Java_juloo_keyboard2_WhisperNative_transcribeNative(
         return env->NewStringUTF("");
     }
 
-    std::vector<float> audio(samples.size());
-    for (size_t i = 0; i < samples.size(); ++i) {
-        audio[i] = static_cast<float>(samples[i]) / 32768.0f;
+    std::vector<float> audio = trim_silence(samples);
+    if (audio.size() < 1600) {
+        return env->NewStringUTF("");
     }
 
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -126,20 +185,26 @@ Java_juloo_keyboard2_WhisperNative_transcribeNative(
         return env->NewStringUTF("");
     }
 
+    const int seconds = static_cast<int>((audio.size() + 15999) / 16000);
+    const auto budget_ms = std::min<long>(45000L, std::max<long>(20000L, static_cast<long>(seconds) * 2000L));
+
     CancelContext cancel{};
     cancel.env = env;
     cancel.cancelled = cancelled;
+    cancel.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
     if (cancelled != nullptr) {
         jclass cls = env->GetObjectClass(cancelled);
         cancel.get = env->GetMethodID(cls, "get", "()Z");
         env->DeleteLocalRef(cls);
     }
 
-    const int seconds = static_cast<int>((audio.size() + 15999) / 16000);
     const int audio_ctx = std::clamp(((seconds * 50 + 63) / 64) * 64, 64, 1500);
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     params.n_threads = threads > 0 ? threads : 4;
+    params.greedy.best_of = 1;
+    params.max_tokens = std::clamp(seconds * 12 + 16, 32, 448);
+    params.temperature_inc = 2.0f;
     params.audio_ctx = audio_ctx;
     params.translate = false;
     params.no_context = true;
@@ -153,7 +218,7 @@ Java_juloo_keyboard2_WhisperNative_transcribeNative(
     params.detect_language = lang.empty();
     params.initial_prompt = CODING_PROMPT;
     params.carry_initial_prompt = true;
-    params.abort_callback = cancelled != nullptr ? is_cancelled : nullptr;
+    params.abort_callback = is_cancelled;
     params.abort_callback_user_data = &cancel;
 
     if (whisper_full(ctx, params, audio.data(), static_cast<int>(audio.size())) != 0) {

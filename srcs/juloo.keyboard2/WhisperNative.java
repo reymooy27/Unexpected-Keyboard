@@ -10,7 +10,7 @@ final class WhisperNative
     boolean ok = false;
     try
     {
-      System.loadLibrary("local_whisper");
+      System.loadLibrary("tinyasr_jni");
       ok = true;
     }
     catch (Throwable _t) {}
@@ -24,6 +24,11 @@ final class WhisperNative
       AtomicBoolean cancelled);
 
   static native void warmupNative(String model);
+
+  // Live recognition: audio in, the text so far out; Stop returns the final text and frees the session.
+  static native boolean sessionStartNative(String model, String language, int threads);
+  static native String sessionPushNative(byte[] pcm, int len);
+  static native String sessionStopNative();
 
   private WhisperNative() {}
 }

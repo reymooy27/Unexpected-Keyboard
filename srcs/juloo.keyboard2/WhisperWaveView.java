@@ -58,9 +58,20 @@ public class WhisperWaveView extends View
   }
 
   @Override
+  protected void onAttachedToWindow()
+  {
+    super.onAttachedToWindow();
+    if (_active)
+    {
+      removeCallbacks(_tick);
+      postOnAnimation(_tick);
+    }
+  }
+
+  @Override
   protected void onDetachedFromWindow()
   {
-    setActive(false);
+    removeCallbacks(_tick);
     super.onDetachedFromWindow();
   }
 

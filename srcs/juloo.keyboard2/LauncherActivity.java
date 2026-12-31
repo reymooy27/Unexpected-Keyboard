@@ -44,10 +44,19 @@ public class LauncherActivity extends Activity implements Handler.Callback
     _tryhere_text = (TextView)findViewById(R.id.launcher_tryhere_text);
     _tryhere_area = (EditText)findViewById(R.id.launcher_tryhere_area);
     if (VERSION.SDK_INT >= 23
-        && getIntent().getBooleanExtra(EXTRA_REQUEST_RECORD_AUDIO, false)
-        && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED)
-      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 0);
+        && getIntent().getBooleanExtra(EXTRA_REQUEST_RECORD_AUDIO, false))
+    {
+      List<String> perms = new ArrayList<String>();
+      if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+          != PackageManager.PERMISSION_GRANTED)
+        perms.add(Manifest.permission.RECORD_AUDIO);
+      if (VERSION.SDK_INT >= 33
+          && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+          != PackageManager.PERMISSION_GRANTED)
+        perms.add(Manifest.permission.POST_NOTIFICATIONS);
+      if (!perms.isEmpty())
+        requestPermissions(perms.toArray(new String[0]), 0);
+    }
     if (VERSION.SDK_INT >= 28)
       _tryhere_area.addOnUnhandledKeyEventListener(
           this.new Tryhere_OnUnhandledKeyEventListener());
